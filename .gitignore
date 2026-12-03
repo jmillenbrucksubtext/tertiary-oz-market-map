@@ -1,0 +1,9 @@
+# raw inputs live outside the repo
+*.xlsx
+*.zip
+*.shp
+*.dbf
+*.shx
+*.geojson
+work/
+__pycache__/

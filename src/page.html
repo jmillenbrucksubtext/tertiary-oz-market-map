@@ -1,0 +1,457 @@
+<title>Tertiary OZ Market Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/*LEAFLET_CSS*/</style>
+<style>
+/* Layout: one-screen app. Header band, then a 360px rail (market list or market detail) beside a full-bleed vector map. Stacks map-over-rail on phones. */
+:root {
+  --ink: #17231f;          /* text */
+  --ink-2: #4d5a55;        /* secondary text */
+  --ink-3: #7a8580;        /* captions */
+  --ground: #f3f4f1;       /* page */
+  --panel: #ffffff;        /* rail */
+  --rule: #dfe3de;
+  --land: #e9ebe5;         /* map land */
+  --water: #d8e0e2;        /* map background */
+  --state-line: #b9c0b8;
+  --brand: #16352e;        /* Subtext deep green */
+  --oz2: #c79830;          /* OZ 2.0 gold */
+  --oz2-soft: #f4e8cc;
+  --oz1: #4a8ec2;          /* OZ 1.0 blue */
+  --oz1-soft: #dbe8f3;
+  --both: #3a9d5d;         /* in both releases */
+  --road: #9a6b4f;
+  --county: #5c6a64;
+  --focus: #c79830;
+  --f-display: "Source Serif 4", Cambria, Georgia, serif;
+  --f-body: "Libre Franklin", Calibri, "Segoe UI", system-ui, sans-serif;
+  --f-data: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --ink: #e8ece9; --ink-2: #b4bdb8; --ink-3: #87918c; --ground: #101614; --panel: #161e1b; --rule: #2a3531;
+  --land: #1d2623; --water: #121a18; --state-line: #3c4a45; --brand: #8fc2b0; --oz2: #d9ab45; --oz2-soft: #3a3120;
+  --oz1: #6aa7d6; --oz1-soft: #1f3040; --both: #4fb874; --road: #c08e6f; --county: #9aa8a2; --focus: #d9ab45; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --ink: #e8ece9; --ink-2: #b4bdb8; --ink-3: #87918c; --ground: #101614; --panel: #161e1b; --rule: #2a3531;
+  --land: #1d2623; --water: #121a18; --state-line: #3c4a45; --brand: #8fc2b0; --oz2: #d9ab45; --oz2-soft: #3a3120;
+  --oz1: #6aa7d6; --oz1-soft: #1f3040; --both: #4fb874; --road: #c08e6f; --county: #9aa8a2; --focus: #d9ab45; color-scheme: dark; }
+
+html, body { height: 100%; }
+body { background: var(--ground); color: var(--ink); font-family: var(--f-body); font-size: 14px; display: flex; flex-direction: column; overflow: hidden; }
+header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding-block: 12px 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); border-bottom: 1px solid var(--rule); background: var(--panel); }
+header.top h1 { font-family: var(--f-display); font-weight: 700; font-size: 1.35rem; margin: 0; color: var(--ink); letter-spacing: -0.01em; }
+header.top .sub { color: var(--ink-3); font-size: 12.5px; flex: 1 1 320px; min-width: 0; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 14px; border-radius: 3px; border: 2px solid; display: inline-block; flex: none; }
+.sw.oz2 { background: color-mix(in srgb, var(--oz2) 40%, transparent); border-color: var(--oz2); }
+.sw.oz1 { background: color-mix(in srgb, var(--oz1) 40%, transparent); border-color: var(--oz1); }
+.sw.both { background: color-mix(in srgb, var(--both) 60%, transparent); border-color: var(--both); }
+
+[hidden] { display: none !important; }
+main { flex: 1; display: flex; min-height: 0; }
+.listview { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+aside.rail { width: 360px; flex: none; min-width: 0; background: var(--panel); border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; }
+#map { flex: 1; min-width: 0; background: var(--water); }
+
+.rail-head { padding: 14px 16px 10px; display: grid; gap: 10px; border-bottom: 1px solid var(--rule); }
+.totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.totals div { display: grid; gap: 2px; }
+.totals b { font-family: var(--f-data); font-weight: 500; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.totals small { color: var(--ink-3); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.totals .g b { color: var(--oz2); } .totals .bl b { color: var(--oz1); }
+.controls { display: flex; gap: 8px; }
+input[type=search], select { font: inherit; color: var(--ink); background: var(--ground); border: 1px solid var(--rule); border-radius: 6px; padding: 7px 9px; min-width: 0; }
+input[type=search] { flex: 1; }
+input:focus-visible, select:focus-visible, button:focus-visible, .row:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--rule); background: transparent; color: var(--ink-2); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--panel); }
+
+.list { overflow-y: auto; flex: 1; min-height: 0; }
+.list-cap { display: grid; grid-template-columns: 1fr 54px 54px; gap: 6px; padding: 6px 16px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--rule); z-index: 1; }
+.list-cap span:not(:first-child) { text-align: right; }
+.row { display: grid; grid-template-columns: 1fr 54px 54px; gap: 6px; align-items: center; padding: 7px 16px; border-bottom: 1px solid var(--rule); cursor: pointer; }
+.row:hover { background: var(--ground); }
+.row .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .nm em { font-style: normal; color: var(--ink-3); font-size: 12px; margin-left: 4px; }
+.num { font-family: var(--f-data); font-variant-numeric: tabular-nums; text-align: right; font-size: 13px; }
+.num.g { color: var(--oz2); } .num.bl { color: var(--oz1); } .num.z { color: var(--ink-3); }
+.empty { padding: 20px 16px; color: var(--ink-3); }
+
+/* detail */
+.detail { overflow-y: auto; flex: 1; min-height: 0; padding: 14px 16px 24px; display: grid; gap: 16px; align-content: start; }
+.back { font: inherit; font-size: 13px; color: var(--brand); background: none; border: 0; padding: 0; cursor: pointer; justify-self: start; }
+.detail h2 { font-family: var(--f-display); font-size: 1.45rem; margin: 0; line-height: 1.15; text-wrap: balance; }
+.detail .cty { color: var(--ink-3); font-size: 12.5px; line-height: 1.45; margin-top: 4px; }
+.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kpi { border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px; display: grid; gap: 2px; }
+.kpi b { font-family: var(--f-data); font-weight: 500; font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.kpi small { color: var(--ink-3); font-size: 11.5px; }
+.kpi.g { background: var(--oz2-soft); border-color: transparent; } .kpi.g b { color: var(--oz2); }
+.kpi.bl { background: var(--oz1-soft); border-color: transparent; } .kpi.bl b { color: var(--oz1); }
+h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); margin: 0 0 6px; font-weight: 600; }
+dl.facts { display: grid; grid-template-columns: 1fr auto; margin: 0; }
+dl.facts dt, dl.facts dd { padding: 5px 0; border-bottom: 1px solid var(--rule); margin: 0; font-size: 13px; }
+dl.facts dt { color: var(--ink-2); }
+dl.facts dd { font-family: var(--f-data); font-variant-numeric: tabular-nums; text-align: right; }
+.toggles { display: grid; gap: 6px; }
+.toggles label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.toggles input { accent-color: var(--brand); }
+.status { font-size: 12.5px; color: var(--ink-3); }
+.tlist { display: grid; }
+.trow { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: 12.5px; cursor: pointer; background: none; border-left: 0; border-right: 0; border-top: 0; color: inherit; font-family: inherit; text-align: left; }
+.trow:hover { background: var(--ground); }
+.trow .gid { font-family: var(--f-data); }
+.trow .meta { color: var(--ink-3); font-family: var(--f-data); font-size: 12px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; }
+.note { font-size: 12px; color: var(--ink-3); line-height: 1.5; }
+
+/* map chrome */
+.leaflet-container { background: var(--water); font-family: var(--f-body); }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel); color: var(--ink); box-shadow: 0 3px 14px rgba(0,0,0,.25); }
+.leaflet-popup-content { margin: 12px 14px; font-size: 13px; line-height: 1.45; min-width: 210px; }
+.leaflet-container a.leaflet-popup-close-button { color: var(--ink-3); }
+.pop h4 { margin: 0 0 6px; font-family: var(--f-data); font-size: 13.5px; font-weight: 500; }
+.pop .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-left: 4px; font-family: var(--f-body); }
+.pop .tag.g { background: var(--oz2-soft); color: var(--oz2); } .pop .tag.bl { background: var(--oz1-soft); color: var(--oz1); }
+.pop table { border-collapse: collapse; width: 100%; margin: 4px 0 8px; }
+.pop td { padding: 2px 0; font-size: 12.5px; } .pop td:last-child { text-align: right; font-family: var(--f-data); }
+.pop a { color: var(--brand); font-weight: 600; }
+.leaflet-tooltip { background: var(--panel); color: var(--ink); border: 1px solid var(--rule); font-family: var(--f-body); font-size: 12.5px; box-shadow: 0 1px 6px rgba(0,0,0,.18); }
+.leaflet-tooltip-top:before { border-top-color: var(--panel); }
+.place-lbl { background: transparent !important; border: 0 !important; box-shadow: none !important; font-weight: 600; font-size: 12px; color: var(--ink); text-shadow: 0 0 3px var(--ground), 0 0 3px var(--ground), 0 0 3px var(--ground); padding: 0; }
+.place-lbl.big { font-size: 13.5px; font-weight: 700; }
+.place-lbl:before { display: none; }
+.leaflet-bar a { background: var(--panel); color: var(--ink); border-bottom-color: var(--rule); }
+.leaflet-bar a:hover { background: var(--ground); }
+.leaflet-control-attribution { background: color-mix(in srgb, var(--panel) 80%, transparent) !important; color: var(--ink-3) !important; font-size: 10.5px; }
+.leaflet-control-attribution a { color: var(--ink-2) !important; }
+.satbtn { font: 600 12.5px var(--f-body); padding: 7px 12px; border-radius: 6px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.satbtn[aria-pressed="true"] { background: var(--brand); color: var(--panel); border-color: var(--brand); }
+.scale-key { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; font-size: 11.5px; color: var(--ink-2); display: grid; gap: 4px; }
+.scale-key .bar { display: flex; height: 8px; border-radius: 2px; overflow: hidden; width: 160px; }
+.scale-key .bar i { flex: 1; }
+.scale-key .ends { display: flex; justify-content: space-between; font-family: var(--f-data); font-size: 10.5px; color: var(--ink-3); }
+
+@media (max-width: 760px) {
+  body { overflow: auto; }
+  main { flex-direction: column; min-width: 0; width: 100%; }
+  header.top, aside.rail, .rail-head, .detail { min-width: 0; max-width: 100vw; }
+  header.top .sub { flex-basis: 100%; }
+  #map { flex: none; height: 58vh; order: -1; }
+  aside.rail { width: auto; border-right: 0; border-top: 1px solid var(--rule); min-height: 50vh; }
+  .list, .detail { overflow: visible; }
+  header.top .legend { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .leaflet-zoom-anim .leaflet-zoom-animated { transition: none !important; } }
+</style>
+
+<header class="top">
+  <h1>Tertiary OZ Market Map</h1>
+  <div class="sub" id="sub">394 CoStar markets from the Tertiary Market Screener, with Opportunity Zone tracts from both releases.</div>
+  <div class="legend" aria-label="Map legend">
+    <span><i class="sw oz2"></i>OZ 2.0 designated (2027–2036)</span>
+    <span><i class="sw oz1"></i>OZ 1.0 designated (2018)</span>
+    <span><i class="sw both"></i>Ground in both</span>
+  </div>
+</header>
+<main>
+  <aside class="rail" id="rail">
+    <section id="listView" class="listview">
+      <div class="rail-head">
+        <div class="totals" id="totals"></div>
+        <div class="controls">
+          <input type="search" id="q" placeholder="Find a market or state" aria-label="Find a market or state" autocomplete="off">
+          <select id="sort" aria-label="Sort markets">
+            <option value="oz2">Most OZ 2.0</option>
+            <option value="oz1">Most OZ 1.0</option>
+            <option value="pop">Largest population</option>
+            <option value="name">A to Z</option>
+          </select>
+        </div>
+        <div class="chips" role="group" aria-label="Filter markets">
+          <button class="chip" id="f-all" aria-pressed="true" data-f="all">All</button>
+          <button class="chip" id="f-oz2" aria-pressed="false" data-f="oz2">Has OZ 2.0</button>
+          <button class="chip" id="f-both" aria-pressed="false" data-f="both">Has both</button>
+          <button class="chip" id="f-none" aria-pressed="false" data-f="none">No OZ 2.0</button>
+        </div>
+      </div>
+      <div class="list" id="list" role="list"></div>
+    </section>
+    <section id="detailView" class="detail" hidden></section>
+  </aside>
+  <div id="map" role="region" aria-label="Map of Opportunity Zones"></div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(() => {
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const fmt = {
+    int: (v) => v == null || v === "" ? "–" : Math.round(v).toLocaleString("en-US"),
+    usd: (v) => v == null || v === "" ? "–" : "$" + Math.round(v).toLocaleString("en-US"),
+    pct: (v, d = 1) => v == null || v === "" ? "–" : (v * 100).toFixed(d) + "%",
+    sq: (v) => v == null ? "–" : v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString("en-US"),
+  };
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  let MK = [], byCode = {}, filter = "all", current = null, mdata = null;
+  const DATA = (id) => { const el = document.getElementById(id); if (!el) throw new Error("missing " + id); return JSON.parse(el.textContent); };
+  const map = L.map("map", { preferCanvas: true, zoomSnap: 0.25, minZoom: 3, maxZoom: 19, worldCopyJump: false, attributionControl: true });
+  map.attributionControl.setPrefix(false).addAttribution("Tracts: CDFI Fund / HUD · Boundaries: U.S. Census · Markets: CoStar");
+  const RND = {};
+  [["states", 200], ["sat", 250], ["foot", 300], ["county", 330], ["oz1", 350], ["oz2", 352], ["both", 354], ["roads", 360], ["satref", 365], ["lbl", 640]].forEach(([n, z]) => {
+    map.createPane(n).style.zIndex = z;
+    RND[n] = L.canvas({ padding: 0.3, tolerance: 3, pane: n });
+  });
+  map.getPane("satref").style.pointerEvents = "none";
+  const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
+  const satLayer = L.layerGroup([
+    L.tileLayer(ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}", { pane: "sat", maxZoom: 19, maxNativeZoom: 19, attribution: "Imagery: Esri, Maxar, Earthstar Geographics" }),
+    L.tileLayer(ESRI + "Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", { pane: "satref", maxZoom: 19, opacity: 0.85 }),
+    L.tileLayer(ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { pane: "satref", maxZoom: 19 }),
+  ]);
+  const countyColor = () => (layerOn.sat ? "#ffffff" : css("--county"));
+  const SATCOL = { "2.0": "#ffc928", "1.0": "#4fb3ff", both: "#3ee07a" };
+  const relColor = (rel) => (layerOn.sat ? SATCOL[rel] : css(rel === "2.0" ? "--oz2" : rel === "1.0" ? "--oz1" : "--both"));
+  const tractStyle = (rel) => ({ color: relColor(rel), fillColor: relColor(rel), weight: layerOn.sat ? 2.8 : 2.2, fillOpacity: rel === "both" ? 0.45 : (layerOn.sat ? 0.2 : 0.24), opacity: 1 });
+  function applyBase() {
+    const want = layerOn.sat;
+    if (want && !map.hasLayer(satLayer)) satLayer.addTo(map);
+    if (!want && map.hasLayer(satLayer)) map.removeLayer(satLayer);
+    if (statesLayer) { if (want) map.removeLayer(statesLayer); else if (!map.hasLayer(statesLayer)) statesLayer.addTo(map); }
+    if (footLayer) { footLayer.setStyle(styleFoot); dotLayer.eachLayer((d) => d.setStyle({ color: layerOn.sat ? "#ffffff" : css("--brand") })); }
+    const sb = document.getElementById("satbtn"); if (sb) sb.setAttribute("aria-pressed", layerOn.sat);
+    const tc = document.getElementById("t-sat"); if (tc) tc.checked = layerOn.sat;
+    if (mdata && mdata.layers) {
+      mdata.layers.county.setStyle({ color: countyColor() });
+      mdata.layers.oz2.setStyle(tractStyle("2.0")); mdata.layers.oz1.setStyle(tractStyle("1.0")); mdata.layers.both.setStyle(tractStyle("both"));
+    }
+  }
+  map.getPane("lbl").style.pointerEvents = "none";
+  map.getPane("roads").style.pointerEvents = "none";
+  map.getPane("both").style.pointerEvents = "none";
+  map.fitBounds([[24.5, -125], [49.5, -66.5]]);
+
+  // sequential gold scale for OZ 2.0 tract count on the national view
+  const STEPS = [0, 1, 5, 15, 40, 100];
+  const shade = (n) => {
+    if (!n) return { fill: layerOn.sat ? "#ffffff" : css("--land"), op: layerOn.sat ? 0.08 : 0.95 };
+    let i = STEPS.findIndex((s, k) => n >= s && (k === STEPS.length - 1 || n < STEPS[k + 1]));
+    return { fill: css("--oz2"), op: [0, 0.22, 0.38, 0.55, 0.72, 0.9][i] };
+  };
+
+  let statesLayer, footLayer, dotLayer, detailLayers = [];
+  const layerOn = { sat: true, oz2: true, oz1: true, both: true, roads: false, labels: false, county: true };
+
+  function styleFoot(f) {
+    const m = byCode[f.properties.cbsa], s = shade(m.oz2);
+    const sel = current && current.cbsa === m.cbsa;
+    return { color: sel ? (layerOn.sat ? "#ffffff" : css("--brand")) : (layerOn.sat ? "#ffffff" : css("--county")), weight: sel ? 2.5 : (layerOn.sat ? 0.9 : 0.6), opacity: sel ? 1 : (layerOn.sat ? 0.85 : 0.7), fillColor: s.fill, fillOpacity: current ? (sel ? 0 : s.op * 0.3) : s.op };
+  }
+
+  async function boot() {
+    const st = DATA("d-states"), mj = DATA("d-markets");
+    MK = mj.markets;
+    MK.forEach((m) => (byCode[m.cbsa] = m));
+    statesLayer = L.geoJSON(st, { pane: "states", renderer: RND.states, interactive: false,
+      style: () => ({ color: css("--state-line"), weight: 1, fillColor: css("--land"), fillOpacity: 1 }) }).addTo(map);
+    footLayer = L.geoJSON({ type: "FeatureCollection", features: MK.map((m) => ({ type: "Feature", properties: { cbsa: m.cbsa }, geometry: m.foot })) },
+      { pane: "foot", renderer: RND.foot, style: styleFoot,
+        onEachFeature: (f, l) => {
+          const m = byCode[f.properties.cbsa];
+          l.bindTooltip(`<b>${esc(m.short)}, ${m.st}</b><br>OZ 2.0: ${m.oz2} tracts · OZ 1.0: ${m.oz1} tracts`, { sticky: true, direction: "top" });
+          l.on("click", () => openMarket(m.cbsa));
+        } }).addTo(map);
+    dotLayer = L.layerGroup(MK.map((m) => L.circleMarker([m.lat, m.lng], { pane: "foot", renderer: RND.foot, radius: 3, weight: 1, color: layerOn.sat ? "#ffffff" : css("--brand"), fillColor: m.oz2 ? css("--oz2") : css("--panel"), fillOpacity: 1 })
+      .bindTooltip(`<b>${esc(m.short)}, ${m.st}</b><br>OZ 2.0: ${m.oz2} tracts · OZ 1.0: ${m.oz1} tracts`, { direction: "top" })
+      .on("click", () => openMarket(m.cbsa)))).addTo(map);
+    addScaleKey();
+    const bc = L.control({ position: "topright" });
+    bc.onAdd = () => { const b = L.DomUtil.create("button", "satbtn"); b.id = "satbtn"; b.type = "button"; b.textContent = "Satellite"; b.setAttribute("aria-pressed", layerOn.sat);
+      L.DomEvent.disableClickPropagation(b); b.onclick = () => { layerOn.sat = !layerOn.sat; applyBase(); }; return b; };
+    bc.addTo(map);
+    applyBase();
+    renderTotals();
+    renderList();
+    route();
+  }
+
+  function addScaleKey() {
+    const c = L.control({ position: "bottomleft" });
+    c.onAdd = () => {
+      const d = L.DomUtil.create("div", "scale-key");
+      d.innerHTML = `<span>OZ 2.0 tracts per market</span><div class="bar">${[0.22, 0.38, 0.55, 0.72, 0.9].map((o) => `<i style="background:color-mix(in srgb, var(--oz2) ${o * 100}%, var(--land))"></i>`).join("")}</div><div class="ends"><span>1</span><span>5</span><span>15</span><span>40</span><span>100+</span></div>`;
+      return d;
+    };
+    c.addTo(map);
+  }
+
+  function renderTotals() {
+    const t2 = MK.reduce((a, m) => a + m.oz2, 0), t1 = MK.reduce((a, m) => a + m.oz1, 0), w = MK.filter((m) => m.oz2).length;
+    document.getElementById("totals").innerHTML =
+      `<div class="g"><b>${fmt.int(t2)}</b><small>OZ 2.0 tracts</small></div><div class="bl"><b>${fmt.int(t1)}</b><small>OZ 1.0 tracts</small></div><div><b>${w}/${MK.length}</b><small>Markets w/ 2.0</small></div>`;
+  }
+
+  function renderList() {
+    const q = document.getElementById("q").value.trim().toLowerCase();
+    const sort = document.getElementById("sort").value;
+    let rows = MK.filter((m) => {
+      if (filter === "oz2" && !m.oz2) return false;
+      if (filter === "both" && !(m.oz2 && m.oz1)) return false;
+      if (filter === "none" && m.oz2) return false;
+      return !q || m.name.toLowerCase().includes(q) || m.counties.some((c) => c.toLowerCase().includes(q));
+    });
+    const cmp = { oz2: (a, b) => b.oz2 - a.oz2 || b.oz1 - a.oz1, oz1: (a, b) => b.oz1 - a.oz1 || b.oz2 - a.oz2, pop: (a, b) => (b.pop || 0) - (a.pop || 0), name: (a, b) => a.short.localeCompare(b.short) }[sort];
+    rows.sort((a, b) => cmp(a, b) || a.short.localeCompare(b.short));
+    const el = document.getElementById("list");
+    el.innerHTML = `<div class="list-cap"><span>${rows.length} markets</span><span>OZ 2.0</span><span>OZ 1.0</span></div>` +
+      (rows.length ? rows.map((m) => `<div class="row" role="listitem" tabindex="0" data-c="${m.cbsa}"><span class="nm">${esc(m.short)}<em>${m.st}</em></span><span class="num ${m.oz2 ? "g" : "z"}">${m.oz2}</span><span class="num ${m.oz1 ? "bl" : "z"}">${m.oz1}</span></div>`).join("")
+        : `<div class="empty">No market matches "${esc(q)}". Try a city, state code or county name.</div>`);
+  }
+
+  document.getElementById("list").addEventListener("click", (e) => { const r = e.target.closest(".row"); if (r) openMarket(+r.dataset.c); });
+  document.getElementById("list").addEventListener("keydown", (e) => { const r = e.target.closest(".row"); if (r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openMarket(+r.dataset.c); } });
+  document.getElementById("list").addEventListener("mouseover", (e) => { const r = e.target.closest(".row"); if (!r || current) return; hover(+r.dataset.c); });
+  document.getElementById("list").addEventListener("mouseleave", () => !current && footLayer && footLayer.setStyle(styleFoot));
+  function hover(code) { footLayer.eachLayer((l) => { if (l.feature.properties.cbsa === code) { l.setStyle({ color: css("--brand"), weight: 2.5, opacity: 1 }); l.bringToFront(); } else l.setStyle(styleFoot(l.feature)); }); }
+  document.getElementById("q").addEventListener("input", renderList);
+  document.getElementById("sort").addEventListener("change", renderList);
+  document.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
+    filter = b.dataset.f; document.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", x === b)); renderList();
+  }));
+
+  function clearDetail() { detailLayers.forEach((l) => map.removeLayer(l)); detailLayers = []; }
+
+  function openMarket(code) {
+    if (location.hash !== "#m" + code) { location.hash = "m" + code; return; }
+    showMarket(code);
+  }
+
+  async function showMarket(code) {
+    const m = byCode[code];
+    if (!m) return showNational();
+    current = m;
+    const sk = document.querySelector('.scale-key'); if (sk) sk.hidden = true;
+    footLayer.setStyle(styleFoot);
+    map.removeLayer(dotLayer);
+    clearDetail();
+    const b = m.bbox;
+    map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: [20, 20], maxZoom: 12 });
+    mdata = null;
+    applyBase();
+    renderDetail(m, null);
+    let d;
+    try { d = DATA("d-m" + code); }
+    catch (e) { renderDetail(m, null, "Tract shapes for this market are missing from this file. Rebuild the file to restore them."); return; }
+    if (!current || current.cbsa !== code) return;
+    mdata = d;
+    drawMarket(d);
+    renderDetail(m, d);
+  }
+
+  function tractPopup(p) {
+    const rel = p.release === "2.0" ? `<span class="tag g">OZ 2.0</span>` : `<span class="tag bl">OZ 1.0</span>`;
+    const g = `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+    const rows = p.release === "2.0"
+      ? [["County", esc(p.county)], ["Population", fmt.int(p.pop)], ["Median family income", fmt.usd(p.mfi)], ["Income vs. area median", p.mfi_ratio != null ? fmt.pct(p.mfi_ratio, 0) : "–"], ["Poverty rate", p.pov != null ? p.pov.toFixed(1) + "%" : "–"], ["Type", p.rural ? "Rural" : "Urban"], ["Land area", fmt.sq(p.sqmi) + " sq mi"]]
+      : [["Designated", "2018"], ["Tract vintage", "2010 boundaries"], ["Type", p.rural ? "Rural" : "Urban"], ["Land area", fmt.sq(p.sqmi) + " sq mi"]];
+    return `<div class="pop"><h4>Tract ${esc(p.geoid)} ${rel}</h4><table>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table><a href="${g}" target="_blank" rel="noopener">Open in Google Maps ↗</a></div>`;
+  }
+
+  let tractIndex = {};
+  function drawMarket(d) {
+    tractIndex = {};
+    const cty = L.geoJSON(d.counties, { pane: "county", renderer: RND.county, interactive: false, style: { color: countyColor(), weight: 1.4, dashArray: "5 5", fill: false } });
+    const roads = L.geoJSON(d.roads, { pane: "roads", renderer: RND.roads, interactive: false, style: (f) => ({ color: css("--road"), weight: f.properties.t === "I" ? 2.2 : 1.5, opacity: 0.8 }) });
+    const mk = (rel, pane, col) => L.geoJSON({ type: "FeatureCollection", features: d.tracts.features.filter((f) => f.properties.release === rel) }, {
+      pane, renderer: RND[pane],
+      style: tractStyle(rel),
+      interactive: rel !== "both",
+      onEachFeature: rel === "both" ? undefined : (f, l) => { l.bindPopup(() => tractPopup(f.properties), { maxWidth: 280 }); tractIndex[rel + ":" + f.properties.geoid] = l;
+        l.on("mouseover", () => l.setStyle({ weight: 4.5 })); l.on("mouseout", () => l.setStyle({ weight: tractStyle(rel).weight })); },
+    });
+    const o1 = mk("1.0", "oz1", css("--oz1")), o2 = mk("2.0", "oz2", css("--oz2")), ob = mk("both", "both", css("--both"));
+    const top = d.places.length ? d.places[0].a : 1;
+    const labels = L.layerGroup(d.places.map((p, i) => L.marker([p.lat, p.lng], { pane: "lbl", interactive: false, icon: L.divIcon({ className: "", html: "", iconSize: [0, 0] }) })
+      .bindTooltip(esc(p.n), { permanent: true, direction: "center", className: "place-lbl" + (i < 3 ? " big" : ""), pane: "lbl" })));
+    const set = { county: cty, roads, oz1: o1, oz2: o2, both: ob, labels };
+    Object.entries(set).forEach(([k, l]) => { if (layerOn[k]) l.addTo(map); detailLayers.push(l); });
+    mdata.layers = set;
+    // hide minor place labels when zoomed out
+    const thin = () => { const z = map.getZoom(); let i = 0; labels.eachLayer((mk) => { const el = mk.getTooltip()?.getElement(); if (el) el.style.display = (i < (z < 9 ? 6 : z < 10.5 ? 14 : 30)) ? "" : "none"; i++; }); };
+    map.on("zoomend", thin); setTimeout(thin, 0);
+    detailLayers.push({ remove() {}, _off: () => map.off("zoomend", thin) });
+  }
+
+  function renderDetail(m, d, err) {
+    document.getElementById("listView").hidden = true;
+    const el = document.getElementById("detailView");
+    el.hidden = false;
+    const tr = d ? d.tracts.features.filter((f) => f.properties.release !== "both") : [];
+    tr.sort((a, b) => (a.properties.release === "2.0" ? 0 : 1) - (b.properties.release === "2.0" ? 0 : 1) || (b.properties.pop || 0) - (a.properties.pop || 0) || a.properties.geoid.localeCompare(b.properties.geoid));
+    el.innerHTML = `
+      <button class="back" id="back">← All markets</button>
+      <div><h2>${esc(m.short)}, ${m.st}</h2><div class="cty">${m.counties.map(esc).join(" · ")}</div></div>
+      <div class="kpis">
+        <div class="kpi g"><b>${m.oz2}</b><small>OZ 2.0 tracts</small></div>
+        <div class="kpi bl"><b>${m.oz1}</b><small>OZ 1.0 tracts</small></div>
+        <div class="kpi"><b>${fmt.int(m.oz2_pop)}</b><small>People in OZ 2.0 tracts</small></div>
+        <div class="kpi"><b>${fmt.sq(m.both_sqmi)}</b><small>Sq mi in both releases</small></div>
+      </div>
+      <div><h3>Show on map</h3><div class="toggles">
+        ${[["sat", "Satellite imagery with streets"], ["oz2", "OZ 2.0 tracts"], ["oz1", "OZ 1.0 tracts"], ["both", "Ground in both releases"], ["county", "County lines"], ["roads", "Highways (plain map)"], ["labels", "City names (plain map)"]]
+          .map(([k, t]) => `<label><input type="checkbox" id="t-${k}" data-k="${k}" ${layerOn[k] ? "checked" : ""}> ${t}</label>`).join("")}
+      </div></div>
+      <div><h3>Market (CoStar, 2026 Q3)</h3><dl class="facts">
+        <dt>Average rent</dt><dd>${fmt.usd(m.rent)}</dd>
+        <dt>Occupancy</dt><dd>${fmt.pct(m.occ)}</dd>
+        <dt>Median household income</dt><dd>${fmt.usd(m.inc)}</dd>
+        <dt>Population</dt><dd>${fmt.int(m.pop)}</dd>
+        <dt>5-yr rent growth forecast</dt><dd>${fmt.pct(m.rg5)}</dd>
+        <dt>5-yr population growth forecast</dt><dd>${fmt.pct(m.pg5)}</dd>
+        <dt>Inventory (units)</dt><dd>${fmt.int(m.inv)}</dd>
+        <dt>Under construction (units)</dt><dd>${fmt.int(m.uc)}</dd>
+      </dl></div>
+      <div><h3>Tracts</h3>${err ? `<div class="status">${err}</div>` : !d ? `<div class="status">Loading tract shapes…</div>` : tr.length ? `<div class="tlist">${tr.map((f) => {
+        const p = f.properties;
+        return `<button class="trow" data-k="${p.release}:${p.geoid}"><i class="dot" style="background:var(${p.release === "2.0" ? "--oz2" : "--oz1"})"></i><span class="gid">${p.geoid}</span><span class="meta">${p.release === "2.0" ? (p.pop != null ? fmt.int(p.pop) + " ppl" : "") : "OZ 1.0"}</span></button>`;
+      }).join("")}</div>` : `<div class="status">No Opportunity Zone tracts in this market's counties.</div>`}</div>
+      <p class="note">Tracts are assigned to a market when they sit inside one of its counties. OZ 1.0 uses 2010 tract boundaries and OZ 2.0 uses 2020 boundaries, so the same area can carry two different tract IDs. Satellite imagery is from Esri and needs an internet connection. It shows lots and buildings, but not parcel lines.</p>`;
+    document.getElementById("back").onclick = () => { location.hash = ""; };
+    el.querySelectorAll(".toggles input").forEach((i) => i.addEventListener("change", () => {
+      layerOn[i.dataset.k] = i.checked;
+      if (i.dataset.k === "sat") return applyBase();
+      const l = mdata?.layers?.[i.dataset.k]; if (!l) return; i.checked ? l.addTo(map) : map.removeLayer(l);
+    }));
+    el.querySelectorAll(".trow").forEach((b) => b.addEventListener("click", () => {
+      const l = tractIndex[b.dataset.k]; if (!l) return;
+      if (!map.hasLayer(l)) { const k = b.dataset.k.startsWith("2.0") ? "oz2" : "oz1"; layerOn[k] = true; mdata.layers[k].addTo(map); document.getElementById("t-" + k).checked = true; }
+      map.fitBounds(l.getBounds(), { maxZoom: 16, padding: [40, 40] }); l.openPopup(l.getBounds().getCenter());
+    }));
+  }
+
+  function showNational() {
+    current = null; mdata = null;
+    applyBase();
+    const sk = document.querySelector('.scale-key'); if (sk) sk.hidden = false;
+    detailLayers.forEach((l) => l._off ? l._off() : map.removeLayer(l)); detailLayers = [];
+    if (footLayer) { footLayer.setStyle(styleFoot); if (!map.hasLayer(dotLayer)) dotLayer.addTo(map); }
+    document.getElementById("detailView").hidden = true;
+    document.getElementById("listView").hidden = false;
+    map.closePopup();
+    map.fitBounds([[24.5, -125], [49.5, -66.5]]);
+  }
+
+  function route() {
+    const m = /^#m(\d+)$/.exec(location.hash);
+    if (m && byCode[+m[1]]) { detailLayers.forEach((l) => l._off && l._off()); showMarket(+m[1]); } else showNational();
+  }
+  window.addEventListener("hashchange", route);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => location.reload());
+
+  boot().catch(() => { document.getElementById("list").innerHTML = `<div class="empty">The market list did not load. Reload the page to try again.</div>`; });
+})();
+</script>
